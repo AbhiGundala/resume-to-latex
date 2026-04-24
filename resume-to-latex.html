@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>abhi.resume — PDF to LaTeX</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700;1,900&family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: #0c0b09;
+    color: #e6e0d4;
+    font-family: 'DM Sans', sans-serif;
+    overflow-x: hidden;
+  }
+  ::selection { background: rgba(210,175,125,0.25); color: #e6e0d4; }
+
+  /* Grain overlay */
+  .grain {
+    position: fixed; inset: 0; z-index: 9999;
+    pointer-events: none; opacity: 0.25; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    background-size: 128px 128px;
+  }
+
+  /* Progress bar */
+  .progress-bar {
+    position: fixed; top: 0; left: 0; height: 2px; z-index: 10000;
+    background: linear-gradient(90deg, #d2af7d, #e8c98a, #d2af7d);
+    box-shadow: 0 0 20px rgba(210,175,125,0.5);
+    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    width: 0;
+  }
+
+  /* Floating glyphs */
+  .glyph {
+    position: absolute;
+    font-family: 'Playfair Display', serif;
+    color: rgba(210, 175, 125, 0.04);
+    font-weight: 900; font-style: italic;
+    pointer-events: none; user-select: none;
+  }
+
+  /* Warm glow */
+  .glow {
+    position: fixed; top: -200px; left: 50%; transform: translateX(-50%);
+    width: 900px; height: 900px; border-radius: 50%; z-index: 0; pointer-events: none;
+    background: radial-gradient(circle, rgba(210,175,125,0.06) 0%, transparent 65%);
+  }
+
+  .container { position: relative; z-index: 1; max-width: 740px; margin: 0 auto; padding: 60px 28px 80px; }
+
+  /* Nav */
+  .nav {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 72px;
+    opacity: 0; transform: translateY(-12px);
+    transition: all 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .nav.mounted { opacity: 1; transform: translateY(0); }
+
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-icon {
+    width: 28px; height: 28px; border-radius: 6px;
+    border: 1.5px solid rgba(210,175,125,0.4);
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(210,175,125,0.04);
+    font-family: 'Playfair Display', serif; font-size: 14px; font-weight: 700;
+    font-style: italic; color: #d2af7d;
+  }
+  .logo-text { font-size: 13px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: #d2af7d; }
+
+  /* Steps */
+  .steps { display: flex; align-items: center; }
+  .step {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 100px;
+    border: 1px solid transparent; transition: all 0.5s ease;
+  }
+  .step.active { background: rgba(210,175,125,0.12); border-color: rgba(210,175,125,0.2); }
+  .step-icon { font-size: 11px; color: #3a3830; transition: color 0.4s ease; }
+  .step-label { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; font-weight: 500; color: #3a3830; transition: color 0.4s ease; }
+  .step.reached .step-icon, .step.reached .step-label { color: #d2af7d; }
+  .step-line { width: 24px; height: 1px; background: #1e1d1a; transition: background 0.5s ease; }
+  .step-line.reached { background: #d2af7d; }
+
+  /* Header */
+  .header {
+    margin-bottom: 56px; opacity: 0; transform: translateY(20px);
+    transition: all 1s cubic-bezier(0.22, 1, 0.36, 1) 0.15s;
+  }
+  .header.mounted { opacity: 1; transform: translateY(0); }
+  .header-tag { font-family: 'Playfair Display', serif; font-style: italic; font-size: 14px; color: #d2af7d; margin-bottom: 16px; letter-spacing: 1px; }
+  .header h1 {
+    font-family: 'Playfair Display', serif; font-size: clamp(40px, 7vw, 72px);
+    font-weight: 900; line-height: 0.95; margin: 0 0 24px; color: #e6e0d4; letter-spacing: -1px;
+  }
+  .header h1 em {
+    font-style: italic;
+    background: linear-gradient(135deg, #d2af7d 0%, #e8c98a 40%, #c9a06c 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .header p { font-size: 15px; color: #6b6559; max-width: 420px; line-height: 1.7; }
+
+  /* Upload zone */
+  .upload-section {
+    opacity: 0; transform: translateY(20px);
+    transition: all 1s cubic-bezier(0.22, 1, 0.36, 1) 0.3s;
+  }
+  .upload-section.mounted { opacity: 1; transform: translateY(0); }
+
+  .dropzone {
+    position: relative; border: 1.5px solid #1e1d1a; border-radius: 20px;
+    padding: 64px 32px; text-align: center; cursor: pointer;
+    transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    background: rgba(14,13,11,0.6); backdrop-filter: blur(20px);
+    margin-bottom: 20px; overflow: hidden;
+  }
+  .dropzone.dragover { border-color: #d2af7d; background: rgba(210,175,125,0.04); }
+  .dropzone.has-file { padding: 36px 32px; border-color: rgba(210,175,125,0.25); background: rgba(210,175,125,0.02); }
+
+  .corner {
+    position: absolute; width: 16px; height: 16px;
+    transition: border-color 0.3s ease;
+  }
+  .corner.tl { top: 12px; left: 12px; border-top: 1.5px solid rgba(210,175,125,0.2); border-left: 1.5px solid rgba(210,175,125,0.2); }
+  .corner.tr { top: 12px; right: 12px; border-top: 1.5px solid rgba(210,175,125,0.2); border-right: 1.5px solid rgba(210,175,125,0.2); }
+  .corner.bl { bottom: 12px; left: 12px; border-bottom: 1.5px solid rgba(210,175,125,0.2); border-left: 1.5px solid rgba(210,175,125,0.2); }
+  .corner.br { bottom: 12px; right: 12px; border-bottom: 1.5px solid rgba(210,175,125,0.2); border-right: 1.5px solid rgba(210,175,125,0.2); }
+
+  .upload-icon {
+    width: 56px; height: 56px; margin: 0 auto 24px; border-radius: 50%;
+    background: rgba(210,175,125,0.06); border: 1px solid rgba(210,175,125,0.12);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .upload-text { font-size: 15px; color: #6b6559; margin-bottom: 8px; }
+  .upload-text span { color: #d2af7d; border-bottom: 1px solid rgba(210,175,125,0.3); padding-bottom: 1px; }
+  .upload-hint { font-size: 12px; color: #3a3830; letter-spacing: 1px; }
+
+  .file-info { display: flex; align-items: center; justify-content: center; gap: 16px; }
+  .file-badge {
+    width: 44px; height: 56px; border-radius: 6px; flex-shrink: 0;
+    background: rgba(210,175,125,0.08); border: 1px solid rgba(210,175,125,0.15);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #d2af7d; font-weight: 600;
+  }
+  .file-name { font-size: 14px; color: #e6e0d4; font-weight: 500; margin-bottom: 4px; }
+  .file-size { font-size: 12px; color: #4a4640; }
+  .file-change { font-size: 11px; color: #3a3830; margin-left: 8px; letter-spacing: 1px; text-transform: uppercase; }
+
+  /* Convert button */
+  .convert-btn {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; padding: 18px; border: none; border-radius: 14px;
+    font-size: 13px; font-weight: 600; font-family: 'DM Sans', sans-serif;
+    letter-spacing: 2.5px; text-transform: uppercase; cursor: pointer;
+    transition: all 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    background: linear-gradient(135deg, #d2af7d, #c9a06c); color: #0c0b09;
+    position: relative; overflow: hidden; margin-bottom: 20px;
+  }
+  .convert-btn:hover { filter: brightness(1.15); }
+  .convert-btn:disabled { background: rgba(210,175,125,0.08); color: #d2af7d; cursor: not-allowed; }
+  .convert-btn .shimmer {
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(210,175,125,0.1), transparent);
+    animation: shimmer 2s infinite;
+  }
+  .spinner { animation: spin 1.2s linear infinite; }
+
+  /* Error */
+  .error-box {
+    background: rgba(180,80,60,0.06); border: 1px solid rgba(180,80,60,0.15);
+    border-radius: 14px; padding: 16px 20px; margin-bottom: 20px;
+    display: flex; align-items: center; gap: 12px;
+    font-size: 13px; color: #c0705a;
+  }
+
+  /* Result */
+  .result { animation: slideUp 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+  .result-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; }
+  .result-tag { font-family: 'Playfair Display', serif; font-style: italic; font-size: 13px; color: #d2af7d; margin-bottom: 6px; }
+  .result-title { font-family: 'Playfair Display', serif; font-size: 28px; font-weight: 700; color: #e6e0d4; }
+
+  .start-over {
+    padding: 8px 16px; border-radius: 8px; border: 1px solid #1e1d1a;
+    background: transparent; color: #6b6559; font-size: 11px;
+    font-family: 'DM Sans', sans-serif; cursor: pointer;
+    letter-spacing: 2px; text-transform: uppercase; transition: all 0.3s ease;
+  }
+  .start-over:hover { filter: brightness(1.15); }
+
+  .code-container { background: #0e0d0b; border: 1px solid #1e1d1a; border-radius: 16px; overflow: hidden; margin-bottom: 16px; }
+  .code-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px; border-bottom: 1px solid #1a1916; background: rgba(20,19,16,0.5);
+  }
+  .traffic-dots { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot-red { background: #c0705a; }
+  .dot-yellow { background: #d2af7d; }
+  .dot-green { background: #7a9a6d; }
+  .line-count { margin-left: 12px; font-size: 11px; color: #3a3830; font-family: 'JetBrains Mono', monospace; }
+
+  .toolbar-btn {
+    padding: 6px 14px; border-radius: 6px; font-size: 11px;
+    font-family: 'JetBrains Mono', monospace; cursor: pointer; transition: all 0.2s;
+    border: 1px solid #1e1d1a; background: transparent; color: #6b6559;
+  }
+  .toolbar-btn:hover { filter: brightness(1.15); }
+  .toolbar-btn.copy {
+    border-color: rgba(210,175,125,0.2); background: rgba(210,175,125,0.04); color: #d2af7d; min-width: 80px;
+  }
+  .toolbar-btn.copy.copied { background: rgba(210,175,125,0.1); }
+
+  .code-wrapper { position: relative; }
+  .code-wrapper pre {
+    margin: 0; padding: 24px 20px; font-size: 12px; line-height: 1.75;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace; color: #8a8478;
+    overflow-x: auto; max-height: 520px; overflow-y: auto;
+    white-space: pre-wrap; word-break: break-word; tab-size: 2;
+  }
+  .code-wrapper pre::-webkit-scrollbar { width: 4px; height: 4px; }
+  .code-wrapper pre::-webkit-scrollbar-track { background: transparent; }
+  .code-wrapper pre::-webkit-scrollbar-thumb { background: #1e1d1a; border-radius: 2px; }
+  .code-wrapper pre::-webkit-scrollbar-thumb:hover { background: #d2af7d; }
+
+  .code-line { display: flex; gap: 20px; }
+  .code-line-num { color: #2a2820; min-width: 28px; text-align: right; user-select: none; font-size: 11px; flex-shrink: 0; }
+  .code-line-cmd { color: #d2af7d; }
+  .code-line-comment { color: #3a3830; }
+  .code-line-env { color: #7a9a6d; }
+  .code-line-text { color: #8a8478; }
+
+  .code-fade {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 60px;
+    background: linear-gradient(transparent, #0e0d0b); pointer-events: none;
+  }
+
+  /* Footer */
+  .footer {
+    display: flex; align-items: center; justify-content: center; gap: 8px; padding: 40px 0 0;
+  }
+  .footer-line-l { width: 32px; height: 1px; background: linear-gradient(90deg, transparent, #2a2820); }
+  .footer-line-r { width: 32px; height: 1px; background: linear-gradient(90deg, #2a2820, transparent); }
+  .footer p { font-size: 12px; color: #3a3830; letter-spacing: 0.5px; }
+  .footer a { color: #6b6559; text-decoration: none; border-bottom: 1px solid #2a2820; padding-bottom: 1px; }
+
+  @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+
+<div class="grain"></div>
+<div class="progress-bar" id="progressBar"></div>
+
+<div class="glyph" style="top:8%;right:8%;font-size:200px;transform:rotate(-15deg)">∫</div>
+<div class="glyph" style="bottom:12%;left:5%;font-size:160px;transform:rotate(10deg)">Σ</div>
+<div class="glyph" style="top:45%;right:3%;font-size:100px;transform:rotate(20deg)">∂</div>
+<div class="glyph" style="top:20%;left:3%;font-size:140px;font-family:'JetBrains Mono',monospace;font-style:normal">\</div>
+
+<div class="glow"></div>
+
+<div class="container">
+
+  <!-- NAV -->
+  <nav class="nav" id="nav">
+    <div class="logo">
+      <div class="logo-icon">A</div>
+      <span class="logo-text">abhi.resume</span>
+    </div>
+    <div class="steps" id="steps">
+      <div class="step active reached" data-step="0"><span class="step-icon">↑</span><span class="step-label">Upload</span></div>
+      <div class="step-line" data-line="0"></div>
+      <div class="step" data-step="1"><span class="step-icon">◎</span><span class="step-label">Process</span></div>
+      <div class="step-line" data-line="1"></div>
+      <div class="step" data-step="2"><span class="step-icon">↓</span><span class="step-label">Export</span></div>
+    </div>
+  </nav>
+
+  <!-- HEADER -->
+  <header class="header" id="header">
+    <p class="header-tag">PDF → LaTeX, locally</p>
+    <h1>Your resume,<br><em>typeset beautifully.</em></h1>
+    <p>Upload a PDF resume. Text is extracted in your browser and converted to clean, compile-ready LaTeX.</p>
+  </header>
+
+  <!-- UPLOAD -->
+  <div class="upload-section" id="uploadSection">
+    <div class="dropzone" id="dropzone">
+      <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+      <input type="file" accept=".pdf" id="fileInput" style="display:none">
+
+      <div id="emptyState">
+        <div class="upload-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d2af7d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="12" y1="18" x2="12" y2="12"/>
+            <polyline points="9 15 12 12 15 15"/>
+          </svg>
+        </div>
+        <p class="upload-text">Drop your resume here, or <span>choose a file</span></p>
+        <p class="upload-hint">PDF only · Max 10MB</p>
+      </div>
+
+      <div id="fileState" style="display:none">
+        <div class="file-info">
+          <div class="file-badge">PDF</div>
+          <div style="text-align:left">
+            <div class="file-name" id="fileName"></div>
+            <div class="file-size" id="fileSize"></div>
+          </div>
+          <span class="file-change" id="fileChange">Change</span>
+        </div>
+      </div>
+    </div>
+
+    <button class="convert-btn" id="convertBtn" style="display:none">Convert to LaTeX</button>
+  </div>
+
+  <!-- ERROR -->
+  <div class="error-box" id="errorBox" style="display:none">
+    <span style="font-size:16px">✕</span>
+    <span id="errorMsg"></span>
+  </div>
+
+  <!-- RESULT -->
+  <div class="result" id="resultSection" style="display:none">
+    <div class="result-header">
+      <div>
+        <p class="result-tag">Conversion complete</p>
+        <h2 class="result-title">resume.tex</h2>
+      </div>
+      <button class="start-over" id="startOverBtn">Start over</button>
+    </div>
+
+    <div class="code-container">
+      <div class="code-toolbar">
+        <div class="traffic-dots">
+          <div class="dot dot-red"></div><div class="dot dot-yellow"></div><div class="dot dot-green"></div>
+          <span class="line-count" id="lineCount"></span>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="toolbar-btn" id="downloadBtn">.tex ↓</button>
+          <button class="toolbar-btn copy" id="copyBtn">Copy</button>
+        </div>
+      </div>
+      <div class="code-wrapper">
+        <pre id="codeOutput"></pre>
+        <div class="code-fade"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER (always visible) -->
+  <div class="footer">
+    <div class="footer-line-l"></div>
+    <p>Paste into <a href="https://www.overleaf.com" target="_blank" rel="noopener">Overleaf</a> to see it</p>
+    <div class="footer-line-r"></div>
+  </div>
+
+</div>
+
+<script>
+/* ─── STATE ─── */
+let currentFile = null;
+let latexOutput = "";
+let status = "idle"; // idle | reading | converting | done | error
+
+/* ─── DOM ─── */
+const $ = (s) => document.querySelector(s);
+const nav = $("#nav");
+const header = $("#header");
+const uploadSection = $("#uploadSection");
+const dropzone = $("#dropzone");
+const fileInput = $("#fileInput");
+const emptyState = $("#emptyState");
+const fileState = $("#fileState");
+const fileName = $("#fileName");
+const fileSize = $("#fileSize");
+const fileChange = $("#fileChange");
+const convertBtn = $("#convertBtn");
+const errorBox = $("#errorBox");
+const errorMsg = $("#errorMsg");
+const resultSection = $("#resultSection");
+const lineCount = $("#lineCount");
+const codeOutput = $("#codeOutput");
+const copyBtn = $("#copyBtn");
+const downloadBtn = $("#downloadBtn");
+const startOverBtn = $("#startOverBtn");
+const progressBar = $("#progressBar");
+
+/* ─── MOUNT ANIMATION ─── */
+setTimeout(() => {
+  nav.classList.add("mounted");
+  header.classList.add("mounted");
+  uploadSection.classList.add("mounted");
+}, 100);
+
+/* ─── STEP INDICATOR ─── */
+function updateSteps(current) {
+  document.querySelectorAll(".step").forEach((el) => {
+    const idx = parseInt(el.dataset.step);
+    el.classList.toggle("active", idx === current);
+    el.classList.toggle("reached", idx <= current);
+  });
+  document.querySelectorAll(".step-line").forEach((el) => {
+    const idx = parseInt(el.dataset.line);
+    el.classList.toggle("reached", idx < current);
+  });
+}
+
+function setProgress(pct) { progressBar.style.width = pct + "%"; }
+
+/* ─── FILE HANDLING ─── */
+function handleFile(f) {
+  if (!f || f.type !== "application/pdf") {
+    showError("Only PDF files are accepted.");
+    return;
+  }
+  currentFile = f;
+  latexOutput = "";
+  hideError();
+  emptyState.style.display = "none";
+  fileState.style.display = "";
+  fileName.textContent = f.name;
+  fileSize.textContent = (f.size / 1024).toFixed(0) + " KB · Ready to convert";
+  fileChange.style.display = "";
+  dropzone.classList.add("has-file");
+  convertBtn.style.display = "";
+  convertBtn.textContent = "Convert to LaTeX";
+  convertBtn.disabled = false;
+  resultSection.style.display = "none";
+  updateSteps(0);
+  setProgress(0);
+}
+
+dropzone.addEventListener("click", () => { if (status !== "reading" && status !== "converting") fileInput.click(); });
+fileInput.addEventListener("change", () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+dropzone.addEventListener("drop", (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+
+/* ─── CONVERT ─── */
+convertBtn.addEventListener("click", async () => {
+  if (!currentFile) return;
+  status = "reading";
+  hideError();
+  convertBtn.disabled = true;
+  convertBtn.innerHTML = '<div class="shimmer"></div><svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg> Extracting Text...';
+  fileChange.style.display = "none";
+  updateSteps(1);
+  setProgress(35);
+
+  try {
+    const rawText = await extractTextFromPDF(currentFile);
+    if (!rawText.trim()) throw new Error("Could not extract text from this PDF. It may be a scanned image.");
+
+    status = "converting";
+    convertBtn.innerHTML = '<div class="shimmer"></div><svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg> Generating LaTeX...';
+    setProgress(70);
+
+    await new Promise((r) => setTimeout(r, 400));
+
+    latexOutput = convertToLatex(rawText);
+    status = "done";
+    setProgress(100);
+    updateSteps(2);
+
+    // Show result
+    uploadSection.style.display = "none";
+    header.style.display = "none";
+    resultSection.style.display = "";
+    renderCode();
+  } catch (err) {
+    status = "error";
+    showError(err.message || "Something went wrong.");
+    convertBtn.textContent = "Convert to LaTeX";
+    convertBtn.disabled = false;
+    fileChange.style.display = "";
+    updateSteps(0);
+    setProgress(0);
+  }
+});
+
+/* ─── RESULT ACTIONS ─── */
+copyBtn.addEventListener("click", () => {
+  navigator.clipboard.writeText(latexOutput).then(() => {
+    copyBtn.textContent = "Copied ✓";
+    copyBtn.classList.add("copied");
+    setTimeout(() => { copyBtn.textContent = "Copy"; copyBtn.classList.remove("copied"); }, 2200);
+  });
+});
+
+downloadBtn.addEventListener("click", () => {
+  const blob = new Blob([latexOutput], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "resume.tex"; a.click();
+  URL.revokeObjectURL(url);
+});
+
+startOverBtn.addEventListener("click", () => {
+  currentFile = null; latexOutput = ""; status = "idle";
+  resultSection.style.display = "none";
+  header.style.display = "";
+  uploadSection.style.display = "";
+  emptyState.style.display = "";
+  fileState.style.display = "none";
+  dropzone.classList.remove("has-file");
+  convertBtn.style.display = "none";
+  convertBtn.textContent = "Convert to LaTeX";
+  convertBtn.disabled = false;
+  hideError();
+  updateSteps(0);
+  setProgress(0);
+});
+
+function renderCode() {
+  const lines = latexOutput.split("\n");
+  lineCount.textContent = lines.length + " lines";
+  codeOutput.innerHTML = lines.map((line, i) => {
+    const trimmed = line.trimStart();
+    let cls = "code-line-text";
+    if (trimmed.startsWith("\\")) cls = "code-line-cmd";
+    else if (trimmed.startsWith("%")) cls = "code-line-comment";
+    else if (line.includes("\\begin") || line.includes("\\end")) cls = "code-line-env";
+    const safe = line.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;") || " ";
+    return `<div class="code-line"><span class="code-line-num">${i+1}</span><span class="${cls}">${safe}</span></div>`;
+  }).join("");
+}
+
+function showError(msg) { errorBox.style.display = "flex"; errorMsg.textContent = msg; }
+function hideError() { errorBox.style.display = "none"; }
+
+/* ─── PDF.js ─── */
+let _pdfjsPromise = null;
+function loadPdfJs() {
+  if (_pdfjsPromise) return _pdfjsPromise;
+  _pdfjsPromise = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    s.onload = () => {
+      const lib = window["pdfjs-dist/build/pdf"] || window.pdfjsLib;
+      lib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      resolve(lib);
+    };
+    s.onerror = () => reject(new Error("Failed to load PDF.js"));
+    document.head.appendChild(s);
+  });
+  return _pdfjsPromise;
+}
+
+async function extractTextFromPDF(file) {
+  const pdfjsLib = await loadPdfJs();
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  let fullText = "";
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    let lastY = null, lineText = "";
+    const lines = [];
+    for (const item of content.items) {
+      const y = Math.round(item.transform[5]);
+      if (lastY !== null && Math.abs(y - lastY) > 3) {
+        if (lineText.trim()) lines.push(lineText.trim());
+        lineText = "";
+      }
+      lineText += item.str + " ";
+      lastY = y;
+    }
+    if (lineText.trim()) lines.push(lineText.trim());
+    fullText += lines.join("\n") + "\n";
+  }
+  return fullText;
+}
+
+/* ─── LATEX CONVERTER ─── */
+const SECTION_KEYWORDS = [
+  "experience","work experience","professional experience","employment",
+  "education","academic background",
+  "skills","technical skills","core competencies","competencies","technologies",
+  "projects","personal projects","academic projects",
+  "certifications","certificates","licenses",
+  "awards","honors","achievements",
+  "publications","research",
+  "languages","interests","hobbies",
+  "summary","profile","objective","about","about me","professional summary",
+  "volunteer","volunteering","leadership","activities","extracurricular","references"
+];
+
+function escapeLatex(text) {
+  return text
+    .replace(/\\/g, "\\textbackslash{}")
+    .replace(/([&%$#_{}])/g, "\\$1")
+    .replace(/~/g, "\\textasciitilde{}")
+    .replace(/\^/g, "\\textasciicircum{}");
+}
+
+function detectSection(line) {
+  const c = line.replace(/[^a-zA-Z\s]/g, "").trim().toLowerCase();
+  return SECTION_KEYWORDS.some(k => c === k || c.startsWith(k + " ") || c.endsWith(" " + k));
+}
+function isBullet(line) { return /^\s*[•·\-–—\*▪▸►]\s/.test(line) || /^\s*\d+[.)]\s/.test(line); }
+function isDateLine(line) {
+  return /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|january|february|march|april|may|june|july|august|september|october|november|december|present|current|\d{4})\b/i.test(line) && line.length < 120;
+}
+function isNameLine(line, idx) {
+  if (idx > 2) return false;
+  const w = line.trim().split(/\s+/);
+  if (w.length < 2 || w.length > 5) return false;
+  return w.every(x => /^[A-Z][a-zA-Z\-'.]+$/.test(x) || /^[A-Z]{1,3}$/.test(x));
+}
+function isContactInfo(line) {
+  return /[@|•·\|]/.test(line) && (/\b[\w.+-]+@[\w.-]+\.\w+\b/.test(line) || /\b\d{3}[\s.-]?\d{3}[\s.-]?\d{4}\b/.test(line) || /linkedin|github|portfolio|http/i.test(line));
+}
+
+function convertToLatex(rawText) {
+  const lines = rawText.split("\n").filter(l => l.trim());
+  let name = "", contactLines = [], sections = [], currentSection = null, currentItems = [];
+
+  const flush = () => {
+    if (currentSection || currentItems.length) {
+      sections.push({ title: currentSection || "", items: [...currentItems] });
+      currentItems = [];
+    }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    if (!name && isNameLine(line, i)) { name = line; continue; }
+    if (contactLines.length < 3 && i < 6 && isContactInfo(line)) { contactLines.push(line); continue; }
+    if (i < 5 && !name && !detectSection(line) && !isBullet(line) && line.length < 60) {
+      if (!contactLines.length) { name = line; continue; }
+      contactLines.push(line); continue;
+    }
+    if (detectSection(line)) { flush(); currentSection = line.replace(/[:\-–—|]/g, "").trim(); continue; }
+    currentItems.push(line);
+  }
+  flush();
+
+  let tex = "\\documentclass[11pt,a4paper]{article}\n\n";
+  tex += "\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n";
+  tex += "\\usepackage[margin=0.75in]{geometry}\n\\usepackage{enumitem}\n\\usepackage{titlesec}\n";
+  tex += "\\usepackage{hyperref}\n\\usepackage{xcolor}\n\n";
+  tex += "\\pagestyle{empty}\n\\setlength{\\parindent}{0pt}\n";
+  tex += "\\titleformat{\\section}{\\large\\bfseries\\uppercase}{}{0em}{}[\\titlerule]\n";
+  tex += "\\titlespacing*{\\section}{0pt}{12pt}{6pt}\n\n\\begin{document}\n\n";
+
+  tex += "\\begin{center}\n";
+  tex += "  {\\LARGE\\bfseries " + escapeLatex(name || "Your Name") + "}\\\\[6pt]\n";
+  if (contactLines.length) tex += "  " + contactLines.map(c => escapeLatex(c)).join(" \\quad $|$ \\quad ") + "\n";
+  tex += "\\end{center}\n\n\\vspace{-8pt}\n\n";
+
+  for (const section of sections) {
+    if (!section.title && !section.items.length) continue;
+    if (section.title) tex += "\\section*{" + escapeLatex(section.title) + "}\n";
+    let inList = false;
+    for (const item of section.items) {
+      if (isBullet(item)) {
+        if (!inList) { tex += "\\begin{itemize}[leftmargin=*, nosep]\n"; inList = true; }
+        const cleaned = item.replace(/^\s*[•·\-–—\*▪▸►]\s*/, "").replace(/^\s*\d+[.)]\s*/, "");
+        tex += "  \\item " + escapeLatex(cleaned) + "\n";
+      } else {
+        if (inList) { tex += "\\end{itemize}\n\\vspace{2pt}\n"; inList = false; }
+        if ((isDateLine(item) && item.includes("–")) || item.includes("-") || item.includes("—")) {
+          const parts = item.split(/\s*[–\-—|]\s*/);
+          if (parts.length >= 2) tex += "\\textbf{" + escapeLatex(parts[0]) + "} \\hfill " + escapeLatex(parts.slice(1).join(" -- ")) + "\\\\\n";
+          else tex += "\\textbf{" + escapeLatex(item) + "}\\\\\n";
+        } else if (item.length < 80 && !isBullet(item) && /[A-Z]/.test(item[0])) {
+          tex += "\\textbf{" + escapeLatex(item) + "}\\\\\n";
+        } else {
+          tex += escapeLatex(item) + "\\\\\n";
+        }
+      }
+    }
+    if (inList) tex += "\\end{itemize}\n";
+    tex += "\n";
+  }
+
+  tex += "\\end{document}\n";
+  return tex;
+}
+</script>
+</body>
+</html>
